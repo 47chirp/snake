@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pixel Snake</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f4f7d2;
+      --muted: #94a899;
+      --panel: #101923;
+      --panel-edge: #2d4c55;
+      --grass-1: #101b22;
+      --grass-2: #13232b;
+      --snake: #7fe054;
+      --snake-dark: #3b8b38;
+      --food: #f04c3e;
+      --food-light: #ffb36b;
+      --shadow: #04070b;
+      --glow: #65f2b4;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+      margin: 0;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(101, 242, 180, 0.12), transparent 25vw),
+        radial-gradient(circle at 82% 78%, rgba(255, 179, 107, 0.08), transparent 28vw),
+        linear-gradient(45deg, rgba(255, 255, 255, 0.025) 25%, transparent 25% 75%, rgba(255, 255, 255, 0.025) 75%),
+        linear-gradient(45deg, rgba(255, 255, 255, 0.018) 25%, transparent 25% 75%, rgba(255, 255, 255, 0.018) 75%),
+        #05080e;
+      background-position: 0 0, 0 0, 0 0, 12px 12px;
+      background-size: auto, auto, 24px 24px, 24px 24px;
+      color: var(--ink);
+      font-family: "Courier New", Courier, monospace;
+      image-rendering: pixelated;
+    }
+
+    .shell {
+      width: min(94vw, 720px);
+      display: grid;
+      gap: 14px;
+    }
+
+    .hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border: 4px solid var(--panel-edge);
+      background: var(--panel);
+      box-shadow:
+        0 8px 0 var(--shadow),
+        0 0 24px rgba(101, 242, 180, 0.12);
+      text-transform: uppercase;
+    }
+
+    .brand {
+      font-size: clamp(1.05rem, 3vw, 1.55rem);
+      font-weight: 700;
+      letter-spacing: 0;
+      white-space: nowrap;
+    }
+
+    .stats {
+      display: flex;
+      gap: 14px;
+      color: var(--muted);
+      font-size: clamp(0.82rem, 2.4vw, 1rem);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .stats strong {
+      color: var(--ink);
+    }
+
+    .game-wrap {
+      position: relative;
+      border: 6px solid #314f58;
+      background: #081015;
+      box-shadow:
+        0 10px 0 var(--shadow),
+        0 0 34px rgba(101, 242, 180, 0.16),
+        inset 0 0 0 4px #060a0f;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background:
+        linear-gradient(rgba(5, 8, 14, 0.62), rgba(5, 8, 14, 0.82));
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 120ms linear;
+    }
+
+    .overlay.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal {
+      width: min(92%, 380px);
+      padding: 18px;
+      border: 4px solid #5e838b;
+      background: #111b24;
+      box-shadow:
+        0 8px 0 var(--shadow),
+        0 0 22px rgba(101, 242, 180, 0.2);
+      text-align: center;
+    }
+
+    .modal[data-mode="title"] h1 {
+      animation: titlePulse 980ms steps(2, end) infinite;
+    }
+
+    .modal h1 {
+      margin: 0 0 10px;
+      color: #ffdd71;
+      font-size: clamp(1.6rem, 8vw, 3rem);
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .modal p {
+      margin: 8px 0 16px;
+      color: var(--ink);
+      font-size: 1rem;
+    }
+
+    button {
+      min-width: 160px;
+      min-height: 44px;
+      border: 0;
+      border-bottom: 5px solid #7e3b26;
+      background: #e46b3f;
+      color: #fff6cf;
+      cursor: pointer;
+      font: 700 1rem "Courier New", Courier, monospace;
+      text-transform: uppercase;
+      image-rendering: pixelated;
+    }
+
+    @keyframes titlePulse {
+      50% {
+        color: #83ffbd;
+        text-shadow: 0 0 12px rgba(101, 242, 180, 0.72);
+      }
+    }
+
+    button:active {
+      transform: translateY(3px);
+      border-bottom-width: 2px;
+    }
+
+    .hint {
+      padding: 10px 12px;
+      color: var(--muted);
+      font-size: clamp(0.76rem, 2.5vw, 0.95rem);
+      text-align: center;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 560px) {
+      body {
+        padding: 10px;
+      }
+
+      .hud {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .stats {
+        width: 100%;
+        justify-content: space-between;
+        text-align: left;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell" aria-label="Pixel Snake game">
+    <section class="hud" aria-live="polite">
+      <div class="brand">Pixel Snake</div>
+      <div class="stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+      </div>
+    </section>
+
+    <section class="game-wrap">
+      <canvas id="board" width="640" height="640" aria-label="Snake game board"></canvas>
+      <div class="overlay is-visible" id="overlay">
+        <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="overlayTitle" data-mode="title">
+          <h1 id="overlayTitle">Pixel Snake</h1>
+          <p id="overlayText"><span id="overlayLabel">Best</span> <strong id="overlayScore">0</strong></p>
+          <button id="restartButton" type="button">Start</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="hint">Arrow keys to move. Space to fire. R to restart.</div>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const overlayLabel = document.getElementById("overlayLabel");
+    const overlayScore = document.getElementById("overlayScore");
+    const overlay = document.getElementById("overlay");
+    const modal = document.getElementById("modal");
+    const overlayTitle = document.getElementById("overlayTitle");
+    const restartButton = document.getElementById("restartButton");
+
+    const gridSize = 20;
+    const tileSize = canvas.width / gridSize;
+    const startSpeed = 126;
+    const minSpeed = 62;
+
+    let snake;
+    let food;
+    let direction;
+    let nextDirection;
+    let score;
+    let best = Number(localStorage.getItem("pixelSnakeBest") || 0);
+    let state = "title";
+    let lastStepTime;
+    let rafId;
+    let trails = [];
+    let particles = [];
+    let lasers = [];
+
+    bestEl.textContent = best;
+    overlayScore.textContent = best;
+
+    function resetGame() {
+      snake = [
+        { x: 9, y: 10 },
+        { x: 8, y: 10 },
+        { x: 7, y: 10 }
+      ];
+      direction = { x: 1, y: 0 };
+      nextDirection = { x: 1, y: 0 };
+      score = 0;
+      state = "playing";
+      lastStepTime = 0;
+      trails = [];
+      particles = [];
+      lasers = [];
+      scoreEl.textContent = score;
+      overlay.classList.remove("is-visible");
+      placeFood();
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function placeFood() {
+      do {
+        food = {
+          x: Math.floor(Math.random() * gridSize),
+          y: Math.floor(Math.random() * gridSize)
+        };
+      } while (snake.some(segment => segment.x === food.x && segment.y === food.y));
+    }
+
+    function loop(time) {
+      draw(time);
+
+      if (state === "playing") {
+        const speed = Math.max(minSpeed, startSpeed - score * 3);
+        if (!lastStepTime || time - lastStepTime >= speed) {
+          update();
+          lastStepTime = time;
+        }
+      }
+
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function update() {
+      direction = nextDirection;
+
+      const head = {
+        x: snake[0].x + direction.x,
+        y: snake[0].y + direction.y
+      };
+
+      const hitWall = head.x < 0 || head.x >= gridSize || head.y < 0 || head.y >= gridSize;
+      const hitBody = snake.some(segment => segment.x === head.x && segment.y === head.y);
+
+      if (hitWall || hitBody) {
+        endGame(head);
+        return;
+      }
+
+      trails.push({ x: snake[snake.length - 1].x, y: snake[snake.length - 1].y, life: 1 });
+      snake.unshift(head);
+
+      if (head.x === food.x && head.y === food.y) {
+        score += 1;
+        scoreEl.textContent = score;
+        if (score > best) {
+          best = score;
+          bestEl.textContent = best;
+          localStorage.setItem("pixelSnakeBest", String(best));
+        }
+        placeFood();
+      } else {
+        snake.pop();
+      }
+    }
+
+    function endGame(head) {
+      state = "gameover";
+      overlayTitle.textContent = "Game Over";
+      overlayLabel.textContent = "Score";
+      overlayScore.textContent = score;
+      restartButton.textContent = "Restart";
+      modal.dataset.mode = "gameover";
+      createBurst(head);
+      overlay.classList.add("is-visible");
+      restartButton.focus({ preventScroll: true });
+    }
+
+    function draw(time = 0) {
+      drawField();
+      drawTrails();
+      drawLasers();
+      drawFood();
+      drawSnake();
+      drawParticles();
+      if (state === "title") {
+        drawTitleSnake(time);
+      }
+      updateEffects();
+    }
+
+    function drawField() {
+      for (let y = 0; y < gridSize; y += 1) {
+        for (let x = 0; x < gridSize; x += 1) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? "#101b22" : "#13232b";
+          ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+
+          ctx.fillStyle = "rgba(101, 242, 180, 0.035)";
+          ctx.fillRect(x * tileSize, y * tileSize, tileSize, 2);
+          ctx.fillRect(x * tileSize, y * tileSize, 2, tileSize);
+        }
+      }
+    }
+
+    function drawTrails() {
+      trails.forEach(trail => {
+        const x = trail.x * tileSize;
+        const y = trail.y * tileSize;
+        ctx.fillStyle = `rgba(101, 242, 180, ${0.22 * trail.life})`;
+        ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 2);
+        ctx.fillStyle = `rgba(131, 255, 189, ${0.14 * trail.life})`;
+        ctx.fillRect(x + 6, y + 6, tileSize - 12, tileSize - 12);
+      });
+    }
+
+    function drawSnake() {
+      snake.forEach((segment, index) => {
+        const x = segment.x * tileSize;
+        const y = segment.y * tileSize;
+        const isHead = index === 0;
+
+        ctx.fillStyle = isHead ? "rgba(131, 255, 189, 0.34)" : "rgba(101, 242, 180, 0.2)";
+        ctx.fillRect(x, y, tileSize, tileSize);
+
+        ctx.fillStyle = isHead ? "#b8ff6a" : "#7fe054";
+        ctx.fillRect(x + 3, y + 3, tileSize - 6, tileSize - 6);
+
+        ctx.fillStyle = "#3b8b38";
+        ctx.fillRect(x + 3, y + tileSize - 8, tileSize - 6, 5);
+        ctx.fillRect(x + tileSize - 8, y + 3, 5, tileSize - 6);
+
+        if (isHead) {
+          drawEyes(x, y);
+        } else {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+          ctx.fillRect(x + 7, y + 7, 7, 5);
+        }
+      });
+    }
+
+    function drawEyes(x, y) {
+      ctx.fillStyle = "#10200f";
+
+      if (direction.x !== 0) {
+        const eyeX = direction.x > 0 ? x + tileSize - 12 : x + 7;
+        ctx.fillRect(eyeX, y + 8, 4, 4);
+        ctx.fillRect(eyeX, y + tileSize - 13, 4, 4);
+      } else {
+        const eyeY = direction.y > 0 ? y + tileSize - 12 : y + 7;
+        ctx.fillRect(x + 8, eyeY, 4, 4);
+        ctx.fillRect(x + tileSize - 13, eyeY, 4, 4);
+      }
+    }
+
+    function drawFood() {
+      const x = food.x * tileSize;
+      const y = food.y * tileSize;
+
+      ctx.fillStyle = "#7f1e24";
+      ctx.fillRect(x + 3, y + 5, tileSize - 6, tileSize - 4);
+      ctx.fillStyle = "rgba(255, 90, 64, 0.28)";
+      ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 2);
+      ctx.fillStyle = "#7f1e24";
+      ctx.fillRect(x + 7, y + 9, tileSize - 12, tileSize - 10);
+
+      ctx.fillStyle = "#f04c3e";
+      ctx.fillRect(x + 5, y + 7, tileSize - 12, tileSize - 12);
+
+      ctx.fillStyle = "#ffb36b";
+      ctx.fillRect(x + 9, y + 9, 7, 6);
+
+      ctx.fillStyle = "#4a782d";
+      ctx.fillRect(x + tileSize - 13, y + 4, 9, 5);
+      ctx.fillRect(x + tileSize - 10, y + 2, 5, 9);
+    }
+
+    function fireLaser() {
+      if (state !== "playing" || snake.length === 0) {
+        return;
+      }
+
+      const head = snake[0];
+      const beamDirection = nextDirection || direction;
+      const startX = head.x * tileSize + tileSize / 2;
+      const startY = head.y * tileSize + tileSize / 2;
+      const maxDistance = canvas.width + tileSize;
+
+      lasers.push({
+        x: startX,
+        y: startY,
+        endX: startX + beamDirection.x * maxDistance,
+        endY: startY + beamDirection.y * maxDistance,
+        life: 1
+      });
+    }
+
+    function drawLasers() {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, canvas.width, canvas.height);
+      ctx.clip();
+
+      lasers.forEach(laser => {
+        const alpha = Math.max(0, laser.life);
+
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = "#f6ff8d";
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(laser.x, laser.y);
+        ctx.lineTo(laser.endX, laser.endY);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.95;
+        ctx.strokeStyle = "#61f6ff";
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(laser.x, laser.y);
+        ctx.lineTo(laser.endX, laser.endY);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(laser.x - 3, laser.y - 3, 6, 6);
+      });
+
+      ctx.restore();
+    }
+
+    function createBurst(head) {
+      const originX = Math.max(0, Math.min(gridSize - 1, head.x)) * tileSize + tileSize / 2;
+      const originY = Math.max(0, Math.min(gridSize - 1, head.y)) * tileSize + tileSize / 2;
+      particles = Array.from({ length: 42 }, (_, index) => {
+        const angle = (Math.PI * 2 * index) / 42 + Math.random() * 0.32;
+        const speed = 1.5 + Math.random() * 5.5;
+        return {
+          x: originX,
+          y: originY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          size: 4 + Math.floor(Math.random() * 8),
+          color: Math.random() > 0.38 ? "#83ffbd" : "#ffdd71"
+        };
+      });
+    }
+
+    function drawParticles() {
+      particles.forEach(particle => {
+        ctx.globalAlpha = Math.max(0, particle.life);
+        ctx.fillStyle = particle.color;
+        ctx.fillRect(
+          Math.round(particle.x - particle.size / 2),
+          Math.round(particle.y - particle.size / 2),
+          particle.size,
+          particle.size
+        );
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    function updateEffects() {
+      trails = trails
+        .map(trail => ({ ...trail, life: trail.life - 0.065 }))
+        .filter(trail => trail.life > 0);
+
+      particles = particles
+        .map(particle => ({
+          ...particle,
+          x: particle.x + particle.vx,
+          y: particle.y + particle.vy,
+          vx: particle.vx * 0.94,
+          vy: particle.vy * 0.94,
+          life: particle.life - 0.025,
+          size: Math.max(2, particle.size - 0.08)
+        }))
+        .filter(particle => particle.life > 0);
+
+      lasers = lasers
+        .map(laser => ({ ...laser, life: laser.life - 0.16 }))
+        .filter(laser => laser.life > 0);
+    }
+
+    function drawTitleSnake(time) {
+      const pulse = Math.floor(time / 160) % gridSize;
+      for (let i = 0; i < 9; i += 1) {
+        const x = ((pulse - i + gridSize) % gridSize) * tileSize;
+        const y = (8 + Math.floor(i / 3)) * tileSize;
+        ctx.fillStyle = i === 0 ? "#b8ff6a" : "#65f2b4";
+        ctx.fillRect(x + 4, y + 4, tileSize - 8, tileSize - 8);
+        ctx.fillStyle = "rgba(101, 242, 180, 0.24)";
+        ctx.fillRect(x, y, tileSize, tileSize);
+      }
+    }
+
+    function setDirection(x, y) {
+      const reversing = direction.x + x === 0 && direction.y + y === 0;
+      if (!reversing) {
+        nextDirection = { x, y };
+      }
+    }
+
+    window.addEventListener("keydown", event => {
+      const keyMap = {
+        ArrowUp: [0, -1],
+        ArrowDown: [0, 1],
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0]
+      };
+
+      if (keyMap[event.key]) {
+        event.preventDefault();
+        if (state === "playing") {
+          setDirection(...keyMap[event.key]);
+        }
+      }
+
+      if (event.key === " ") {
+        event.preventDefault();
+        fireLaser();
+      }
+
+      if (event.key === "r" || event.key === "R") {
+        event.preventDefault();
+        resetGame();
+      }
+    });
+
+    restartButton.addEventListener("click", resetGame);
+
+    snake = [];
+    food = { x: 10, y: 10 };
+    draw();
+    rafId = requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
